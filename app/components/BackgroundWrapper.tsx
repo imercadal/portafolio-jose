@@ -11,10 +11,18 @@ export default function BackgroundWrapper({
   return (
     <div className="relative min-h-dvh">
       {background?.type === "image" && (
-        <div
-          className="absolute inset-0 -z-10 bg-cover bg-center bg-no-repeat"
-          style={{ backgroundImage: `url(${background.src})` }}
-        />
+        <>
+          {background.mobileSrc && (
+            <div
+              className="absolute inset-0 -z-10 bg-cover bg-center bg-no-repeat xs:hidden"
+              style={{ backgroundImage: `url(${background.mobileSrc})` }}
+            />
+          )}
+          <div
+            className={`absolute inset-0 -z-10 bg-cover bg-center bg-no-repeat${background.mobileSrc ? ' hidden xs:block' : ''}`}
+            style={{ backgroundImage: `url(${background.src})` }}
+          />
+        </>
       )}
 
       {background?.type === "video" && (

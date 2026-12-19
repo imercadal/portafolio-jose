@@ -4,15 +4,27 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useEffect, useState, useRef } from 'react';
 import { usePathname } from 'next/navigation';
-import { projects } from '../director/project-data';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Locale, localizedHref, stripLocale, switchLanguageHref } from '../lib/i18n/config';
+import { Dictionary } from '../lib/i18n/dictionaries';
 
-export default function Header() {
+interface HeaderProps {
+    lang: Locale;
+    t: Dictionary['nav'];
+    films: Array<{ id?: number; slug: string; title: string }>;
+}
+
+export default function Header({ lang, t, films }: HeaderProps) {
     const headerRef = useRef<HTMLDivElement>(null);
     const [scrolled, setScrolled] = useState(false);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [menuOpen, setMenuOpen] = useState(false);
     const [menuView, setMenuView] = useState<'main' | 'director'>('main');
-    const pathname = usePathname();
+    // Path without the language prefix, e.g. "/es/about" → "/about".
+    const pathname = stripLocale(usePathname());
+    const otherLang: Locale = lang === 'en' ? 'es' : 'en';
+    // Switch links go through /en|/es so proxy.ts remembers the choice; no prefetch, or hovering would store it.
+    const switchHref = switchLanguageHref(otherLang, pathname);
 
     useEffect(() => {
     const updateHeaderHeight = () => {
@@ -47,12 +59,10 @@ export default function Header() {
         return () => { document.body.style.overflow = ''; };
     }, [menuOpen]);
 
-    useEffect(() => {
-        if (!menuOpen) {
-            const id = setTimeout(() => setMenuView('main'), 300);
-            return () => clearTimeout(id);
-        }
-    }, [menuOpen]);
+    const closeMenu = () => {
+        setMenuOpen(false);
+        setMenuView('main');
+    };
 
     return(
         <>
@@ -63,14 +73,14 @@ export default function Header() {
         `}
         >
             <div className="mx-auto p-6 sm:p-10 flex items-center justify-between">
-                <Link href='/'>
+                <Link href={localizedHref(lang, '/')}>
                     {/* Mobile logo */}
                     <Image
                         className="sm:hidden"
                         src="/Logo_JMV.svg"
                         width={75}
                         height={53}
-                        alt="José Manuel Vélez — filmmaker logo"
+                        alt={t.logoAlt}
                     />
                     {/* Desktop logo */}
                     <Image
@@ -78,14 +88,14 @@ export default function Header() {
                         src="/Logo_JMV.svg"
                         width={117}
                         height={81}
-                        alt="José Manuel Vélez — filmmaker logo"
+                        alt={t.logoAlt}
                     />
                 </Link>
 
                 {/* Hamburger / Close toggle (mobile only) */}
                 <button
-                    onClick={() => setMenuOpen(prev => !prev)}
-                    aria-label={menuOpen ? "Close menu" : "Open menu"}
+                    onClick={() => menuOpen ? closeMenu() : setMenuOpen(true)}
+                    aria-label={menuOpen ? t.closeMenu : t.openMenu}
                     aria-expanded={menuOpen}
                     className="sm:hidden relative w-10 h-10 flex-shrink-0"
                 >
@@ -107,38 +117,46 @@ export default function Header() {
                 </button>
 
                 {/* Desktop nav (hidden on mobile) */}
-                <nav aria-label="Main navigation" className="hidden sm:block">
+                <nav aria-label={t.main} className="hidden sm:block">
                     <ul className="text-right">
                         <li>
                             <Link
-                                href='/'
+                                href={localizedHref(lang, '/')}
                                 className={`text-[15px] ${
                                     pathname === "/" || pathname.startsWith("/director/")
                                     ? 'font-mono underline'
                                     : 'font-medium'
                                 }`}
                             >
-                                director
+                                {t.director}
                             </Link>
                         </li>
                         <li>
                             <Link
-                                href='/producer'
+                                href={localizedHref(lang, '/producer')}
                                 className={`text-[15px] ${pathname === '/producer' ? 'font-mono underline' : 'font-medium'}`}
                             >
-                                producer
+                                {t.producer}
                             </Link>
                         </li>
                         <li>
                             <Link
-                                href='/about'
+                                href={localizedHref(lang, '/about')}
                                 className={`text-[15px] ${pathname === '/about' ? 'font-mono underline' : 'font-medium'}`}
                             >
-                                about
+                                {t.about}
                             </Link>
                         </li>
                         <li>
-                            <span className="text-[15px] font-light italic">eng · esp</span>
+                            <span className="text-[15px] font-light italic">
+                                {lang === 'en'
+                                    ? <span aria-current="true">{t.eng}</span>
+                                    : <Link href={switchHref} prefetch={false} hrefLang="en" lang="en" className="hover:underline">{t.eng}</Link>}
+                                {' · '}
+                                {lang === 'es'
+                                    ? <span aria-current="true">{t.esp}</span>
+                                    : <Link href={switchHref} prefetch={false} hrefLang="es" lang="es" className="hover:underline">{t.esp}</Link>}
+                            </span>
                         </li>
                     </ul>
                 </nav>
@@ -146,91 +164,107 @@ export default function Header() {
         </header>
 
         {/* Mobile menu overlay */}
-        <div
-            aria-hidden={!menuOpen}
-            className={`
-                fixed inset-0 z-40 sm:hidden
-                backdrop-blur-[30px] bg-white/1
-                flex items-center justify-center
-                overflow-y-auto
-                transition-opacity duration-300
-                ${menuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}
-            `}
-        >
-            <nav aria-label="Mobile navigation" className="relative w-full text-center text-white">
-
-                {/* ── VIEW 1: Main menu ─────────────────────────────── */}
-                <ul className={`transition-opacity duration-200
-                    ${menuView === 'main'
-                        ? 'opacity-100 pointer-events-auto'
-                        : 'opacity-0 pointer-events-none absolute top-0 left-0 w-full'}`}
+        <AnimatePresence>
+            {menuOpen && (
+                <motion.div
+                    aria-hidden={false}
+                    className="fixed inset-0 z-40 sm:hidden backdrop-blur-[30px] bg-white/1 flex items-center justify-center overflow-y-auto"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.3 }}
                 >
-                    <li>
-                        <button
-                            onClick={() => setMenuView('director')}
-                            className={`w-full text-[26px] leading-10 tracking-[0.65px] font-mono lowercase
-                                ${pathname === '/' || pathname.startsWith('/director/') ? 'underline' : ''}`}
-                        >
-                            director
-                        </button>
-                    </li>
-                    <li>
-                        <Link
-                            href="/producer"
-                            onClick={() => setMenuOpen(false)}
-                            className={`block text-[26px] leading-10 tracking-[0.65px] font-sans font-light lowercase
-                                ${pathname === '/producer' ? 'underline' : ''}`}
-                        >
-                            producer
-                        </Link>
-                    </li>
-                    <li>
-                        <Link
-                            href="/about"
-                            onClick={() => setMenuOpen(false)}
-                            className={`block text-[26px] leading-10 tracking-[0.65px] font-sans font-light lowercase
-                                ${pathname === '/about' ? 'underline' : ''}`}
-                        >
-                            about
-                        </Link>
-                    </li>
-                    <li>
-                        <span className="block text-[26px] leading-10 tracking-[0.65px] font-sans font-light italic">
-                            español
-                        </span>
-                    </li>
-                </ul>
+                    <nav aria-label={t.mobile} className="relative w-full text-center text-white">
 
-                {/* ── VIEW 2: Director submenu ──────────────────────── */}
-                <ul className={`transition-opacity duration-200
-                    ${menuView === 'director'
-                        ? 'opacity-100 pointer-events-auto'
-                        : 'opacity-0 pointer-events-none absolute top-0 left-0 w-full'}`}
-                >
-                    <li>
-                        <button
-                            onClick={() => setMenuView('main')}
-                            aria-label="Back to main menu"
-                            className="w-full text-[26px] leading-10 tracking-[0.65px] font-mono lowercase mb-2"
-                        >
-                            director
-                        </button>
-                    </li>
-                    {projects.map(p => (
-                        <li key={p.id}>
-                            <Link
-                                href={`/director/${p.slug}`}
-                                onClick={() => setMenuOpen(false)}
-                                className="block text-[26px] leading-10 tracking-[0.65px] font-mono lowercase"
-                            >
-                                {p.title}
-                            </Link>
-                        </li>
-                    ))}
-                </ul>
+                        <AnimatePresence mode="wait">
+                            {menuView === 'main' ? (
+                                <motion.ul
+                                    key="main"
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    exit={{ opacity: 0 }}
+                                    transition={{ duration: 0.2 }}
+                                >
+                                    {/* ── VIEW 1: Main menu ─────────────────────────────── */}
+                                    <li>
+                                        <button
+                                            onClick={() => setMenuView('director')}
+                                            className={`w-full text-[26px] leading-10 tracking-[0.65px] font-mono lowercase
+                                                ${pathname === '/' || pathname.startsWith('/director/') ? 'underline' : ''}`}
+                                        >
+                                            {t.director}
+                                        </button>
+                                    </li>
+                                    <li>
+                                        <Link
+                                            href={localizedHref(lang, '/producer')}
+                                            onClick={closeMenu}
+                                            className={`block text-[26px] leading-10 tracking-[0.65px] font-sans font-light lowercase
+                                                ${pathname === '/producer' ? 'underline' : ''}`}
+                                        >
+                                            {t.producer}
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link
+                                            href={localizedHref(lang, '/about')}
+                                            onClick={closeMenu}
+                                            className={`block text-[26px] leading-10 tracking-[0.65px] font-sans font-light lowercase
+                                                ${pathname === '/about' ? 'underline' : ''}`}
+                                        >
+                                            {t.about}
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link
+                                            href={switchHref}
+                                            prefetch={false}
+                                            hrefLang={otherLang}
+                                            lang={otherLang}
+                                            onClick={closeMenu}
+                                            className="block text-[26px] leading-10 tracking-[0.65px] font-sans font-light italic"
+                                        >
+                                            {t.switchTo}
+                                        </Link>
+                                    </li>
+                                </motion.ul>
+                            ) : (
+                                <motion.ul
+                                    key="director"
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    exit={{ opacity: 0 }}
+                                    transition={{ duration: 0.2 }}
+                                >
+                                    {/* ── VIEW 2: Director submenu ──────────────────────── */}
+                                    <li>
+                                        <button
+                                            onClick={() => setMenuView('main')}
+                                            aria-label={t.backToMenu}
+                                            className="w-full text-[26px] leading-10 tracking-[0.65px] font-mono lowercase mb-2"
+                                        >
+                                            {t.director}
+                                        </button>
+                                    </li>
+                                    {films.map(p => (
+                                        <li key={p.id}>
+                                            <Link
+                                                href={localizedHref(lang, `/director/${p.slug}`)}
+                                                onClick={closeMenu}
+                                                className="block text-[26px] leading-10 tracking-[0.65px] font-mono lowercase"
+                                            >
+                                                {p.title}
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </motion.ul>
+                            )}
+                        </AnimatePresence>
 
-            </nav>
-        </div>
+                    </nav>
+                </motion.div>
+            )}
+        </AnimatePresence>
         </>
     )
 };
